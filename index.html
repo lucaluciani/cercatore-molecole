@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MolSearch — Cercatore di Molecole</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,600;1,300&family=DM+Mono:wght@300;400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:       #08090d;
+      --surface:  #0f1117;
+      --border:   rgba(255,255,255,0.07);
+      --accent:   #c8f542;
+      --accent2:  #42f5c8;
+      --text:     #e8eaf0;
+      --muted:    #5a5f72;
+      --card-bg:  #111318;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ── GRAIN OVERLAY ── */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+      pointer-events: none;
+      z-index: 999;
+      opacity: 0.4;
+    }
+
+    /* ── HERO ── */
+    .hero {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 60px 24px;
+      position: relative;
+      text-align: center;
+    }
+
+    /* sfondo con blob luminosi */
+    .hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(ellipse 60% 40% at 30% 40%, rgba(200,245,66,0.06) 0%, transparent 70%),
+        radial-gradient(ellipse 50% 35% at 75% 65%, rgba(66,245,200,0.05) 0%, transparent 70%);
+      pointer-events: none;
+    }
+
+    .hero-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.4em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 32px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease 0.2s forwards;
+    }
+
+    .hero h1 {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(4rem, 12vw, 9rem);
+      font-weight: 300;
+      line-height: 0.95;
+      letter-spacing: -0.02em;
+      margin-bottom: 24px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease 0.4s forwards;
+    }
+
+    .hero h1 em {
+      font-style: italic;
+      color: var(--accent);
+    }
+
+    .hero-sub {
+      font-size: 15px;
+      color: var(--muted);
+      font-weight: 300;
+      max-width: 420px;
+      line-height: 1.8;
+      margin-bottom: 56px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease 0.6s forwards;
+    }
+
+    /* ── SEARCH ── */
+    .search-wrap {
+      width: 100%;
+      max-width: 560px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease 0.8s forwards;
+    }
+
+    .search-inner {
+      display: flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      overflow: hidden;
+      transition: border-color 0.3s, box-shadow 0.3s;
+    }
+
+    .search-inner:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px rgba(200,245,66,0.08);
+    }
+
+    input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      font-size: 16px;
+      padding: 18px 24px;
+    }
+
+    input::placeholder { color: var(--muted); }
+
+    .btn-search {
+      background: var(--accent);
+      color: #0a0b0d;
+      border: none;
+      padding: 18px 32px;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: background 0.2s, transform 0.1s;
+      white-space: nowrap;
+    }
+
+    .btn-search:hover { background: #d9ff55; }
+    .btn-search:active { transform: scale(0.98); }
+
+    /* ── CHIPS ── */
+    .chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      margin-top: 20px;
+      opacity: 0;
+      animation: fadeUp 0.8s ease 1s forwards;
+    }
+
+    .chip {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.05em;
+      padding: 6px 14px;
+      border: 1px solid var(--border);
+      border-radius: 99px;
+      color: var(--muted);
+      cursor: pointer;
+      transition: all 0.2s;
+      background: transparent;
+    }
+
+    .chip:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: rgba(200,245,66,0.05);
+    }
+
+    /* ── ERRORE ── */
+    .errore {
+      display: none;
+      font-family: 'DM Mono', monospace;
+      font-size: 12px;
+      color: #ff6b6b;
+      text-align: center;
+      padding: 16px;
+      margin-top: 24px;
+      letter-spacing: 0.05em;
+    }
+
+    /* ── LOADING ── */
+    .loading {
+      display: none;
+      text-align: center;
+      padding: 60px;
+    }
+
+    .loading-ring {
+      width: 40px;
+      height: 40px;
+      border: 1px solid var(--border);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+      margin: 0 auto 16px;
+    }
+
+    .loading p {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    /* ── RISULTATI ── */
+    .risultati-wrap {
+      display: none;
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 80px 24px;
+    }
+
+    /* intestazione risultato */
+    .res-header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: end;
+      gap: 24px;
+      margin-bottom: 48px;
+      padding-bottom: 32px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .res-nome {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(3rem, 8vw, 6rem);
+      font-weight: 300;
+      line-height: 1;
+      letter-spacing: -0.02em;
+      text-transform: capitalize;
+    }
+
+    .res-iupac {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.7;
+      max-width: 380px;
+      text-align: right;
+    }
+
+    /* griglia card */
+    .cards-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .card {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.3s;
+    }
+
+    .card:hover { border-color: rgba(200,245,66,0.2); }
+
+    /* decorazione angolo */
+    .card::before {
+      content: '';
+      position: absolute;
+      top: 0; right: 0;
+      width: 80px; height: 80px;
+      background: radial-gradient(circle at top right, rgba(200,245,66,0.06), transparent 70%);
+      pointer-events: none;
+    }
+
+    .card-label {
+      font-family: 'DM Mono', monospace;
+      font-size: 9px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+
+    .card-value {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 2.4rem;
+      font-weight: 300;
+      color: var(--accent);
+      line-height: 1;
+    }
+
+    .card-unit {
+      font-family: 'DM Mono', monospace;
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 6px;
+    }
+
+    /* card gruppo funzionale */
+    .card-gruppo {
+      grid-column: span 2;
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .gruppo-icon {
+      width: 48px; height: 48px;
+      background: rgba(200,245,66,0.08);
+      border: 1px solid rgba(200,245,66,0.15);
+      border-radius: 12px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      flex-shrink: 0;
+    }
+
+    .gruppo-testo {
+      font-size: 18px;
+      font-weight: 500;
+      color: var(--accent);
+    }
+
+    /* card immagine + descrizione */
+    .card-bottom {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 16px;
+    }
+
+    .card-img {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 200px;
+    }
+
+    .card-img img {
+      width: 180px;
+      height: 180px;
+      object-fit: contain;
+    }
+
+    .card-desc {
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.9;
+      font-weight: 300;
+    }
+
+    /* ── FOOTER ── */
+    footer {
+      text-align: center;
+      padding: 40px 24px;
+      border-top: 1px solid var(--border);
+      font-family: 'DM Mono', monospace;
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    footer span { color: var(--accent); }
+
+    /* ── ANIMAZIONI ── */
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(20px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .fade-in {
+      animation: fadeUp 0.5s ease forwards;
+    }
+
+    /* ── RESPONSIVE ── */
+    @media (max-width: 600px) {
+      .cards-grid { grid-template-columns: 1fr; }
+      .card-gruppo { grid-column: span 1; }
+      .card-bottom { grid-template-columns: 1fr; }
+      .res-header { grid-template-columns: 1fr; }
+      .res-iupac { text-align: left; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════ HERO ══════════════ -->
+<section class="hero">
+  <p class="hero-label">PubChem API · Chimica Organica</p>
+  <h1>Mol<em>Search</em></h1>
+  <p class="hero-sub">Cerca una molecola organica in italiano e scopri formula, struttura, gruppo funzionale e proprietà in tempo reale.</p>
+
+  <div class="search-wrap">
+    <div class="search-inner">
+      <input type="text" id="input-molecola" placeholder="Es: glucosio, caffeina, testosterone..." />
+      <button class="btn-search" onclick="cercaMolecola()">Cerca →</button>
+    </div>
+
+    <div class="chips-wrap">
+      <span class="chip" onclick="cerca('glucosio')">glucosio</span>
+      <span class="chip" onclick="cerca('fruttosio')">fruttosio</span>
+      <span class="chip" onclick="cerca('saccarosio')">saccarosio</span>
+      <span class="chip" onclick="cerca('lattosio')">lattosio</span>
+      <span class="chip" onclick="cerca('glicina')">glicina</span>
+      <span class="chip" onclick="cerca('alanina')">alanina</span>
+      <span class="chip" onclick="cerca('fenilalanina')">fenilalanina</span>
+      <span class="chip" onclick="cerca('triptofano')">triptofano</span>
+      <span class="chip" onclick="cerca('colesterolo')">colesterolo</span>
+      <span class="chip" onclick="cerca('acido oleico')">acido oleico</span>
+      <span class="chip" onclick="cerca('testosterone')">testosterone</span>
+      <span class="chip" onclick="cerca('caffeina')">caffeina</span>
+      <span class="chip" onclick="cerca('aspirina')">aspirina</span>
+      <span class="chip" onclick="cerca('dopamina')">dopamina</span>
+      <span class="chip" onclick="cerca('etanolo')">etanolo</span>
+      <span class="chip" onclick="cerca('acetone')">acetone</span>
+      <span class="chip" onclick="cerca('adrenalina')">adrenalina</span>
+      <span class="chip" onclick="cerca('vitamina c')">vitamina c</span>
+    </div>
+  </div>
+
+  <div class="errore" id="errore">— Molecola non trovata. Prova un altro nome. —</div>
+  <div class="loading" id="loading">
+    <div class="loading-ring"></div>
+    <p>Ricerca in corso</p>
+  </div>
+</section>
+
+<!-- ══════════════ RISULTATI ══════════════ -->
+<section class="risultati-wrap" id="risultati">
+
+  <div class="res-header">
+    <div class="res-nome" id="res-nome"></div>
+    <div class="res-iupac" id="res-iupac"></div>
+  </div>
+
+  <div class="cards-grid">
+
+    <!-- Formula -->
+    <div class="card">
+      <div class="card-label">Formula molecolare</div>
+      <div class="card-value" id="res-formula" style="font-size:2rem;"></div>
+    </div>
+
+    <!-- Peso -->
+    <div class="card">
+      <div class="card-label">Peso molecolare</div>
+      <div class="card-value" id="res-peso"></div>
+      <div class="card-unit">g / mol</div>
+    </div>
+
+    <!-- Gruppo funzionale -->
+    <div class="card card-gruppo">
+      <div class="gruppo-icon">⚗️</div>
+      <div>
+        <div class="card-label">Gruppo funzionale</div>
+        <div class="gruppo-testo" id="res-gruppo"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Immagine + Descrizione -->
+  <div class="card-bottom">
+    <div class="card card-img">
+      <img id="res-immagine" src="" alt="Struttura molecolare" />
+    </div>
+    <div class="card">
+      <div class="card-label">Descrizione</div>
+      <p class="card-desc" id="res-descrizione"></p>
+    </div>
+  </div>
+
+</section>
+
+<!-- ══════════════ FOOTER ══════════════ -->
+<footer>
+  <span>MolSearch</span> · Progetto Competenze Digitali · Dati da PubChem NIH
+</footer>
+
+<script>
+  // Dizionario italiano → inglese
+  const traduzioni = {
+    "glucosio": "glucose", "fruttosio": "fructose", "saccarosio": "sucrose",
+    "lattosio": "lactose", "maltosio": "maltose", "galattosio": "galactose",
+    "ribosio": "ribose", "desossiribosio": "deoxyribose", "amido": "starch",
+    "cellulosa": "cellulose", "mannosio": "mannose",
+    "glicina": "glycine", "alanina": "alanine", "valina": "valine",
+    "leucina": "leucine", "isoleucina": "isoleucine", "prolina": "proline",
+    "fenilalanina": "phenylalanine", "triptofano": "tryptophan",
+    "metionina": "methionine", "serina": "serine", "treonina": "threonine",
+    "cisteina": "cysteine", "tirosina": "tyrosine", "istidina": "histidine",
+    "lisina": "lysine", "arginina": "arginine",
+    "acido aspartico": "aspartic acid", "acido glutammico": "glutamic acid",
+    "asparagina": "asparagine", "glutammina": "glutamine",
+    "colesterolo": "cholesterol", "acido palmitico": "palmitic acid",
+    "acido stearico": "stearic acid", "acido oleico": "oleic acid",
+    "acido linoleico": "linoleic acid", "cortisolo": "cortisol",
+    "testosterone": "testosterone", "estrogeno": "estradiol",
+    "progesterone": "progesterone", "vitamina a": "retinol",
+    "vitamina d": "cholecalciferol", "vitamina e": "tocopherol",
+    "caffeina": "caffeine", "aspirina": "aspirin", "dopamina": "dopamine",
+    "adrenalina": "adrenaline", "etanolo": "ethanol", "metanolo": "methanol",
+    "acetone": "acetone", "benzene": "benzene", "acido acetico": "acetic acid",
+    "acido citrico": "citric acid", "vitamina c": "ascorbic acid", "urea": "urea",
+    "acido lattico": "lactic acid", "acido salicilico": "salicylic acid",
+    "glicerina": "glycerol", "lecitina": "lecithin"
+  };
+
+  // Riconosce il gruppo funzionale dalla stringa SMILES
+  function identificaGruppo(smiles) {
+    if (smiles.includes("C(=O)O") || smiles.includes("C(O)=O")) return "Acido carbossilico (-COOH)";
+    if (smiles.includes("C(=O)N") || smiles.includes("NC=O"))   return "Ammide (-CONH₂)";
+    if (smiles.includes("C=O"))                                  return "Aldeide o Chetone (C=O)";
+    if (smiles.includes("N") && !smiles.includes("c"))           return "Ammina (-NH₂)";
+    if (smiles.includes("O"))                                    return "Alcol (-OH)";
+    if (smiles.includes("C=C"))                                  return "Alchene (C=C)";
+    if (smiles.includes("C#C"))                                  return "Alchino (C≡C)";
+    return "Alcano (C-C)";
+  }
+
+  // Cerca da chip
+  function cerca(nome) {
+    document.getElementById('input-molecola').value = nome;
+    cercaMolecola();
+  }
+
+  // Funzione principale
+  async function cercaMolecola() {
+    const input = document.getElementById('input-molecola').value.trim().toLowerCase();
+    if (!input) return;
+
+    const nomeInglese = traduzioni[input] || input;
+
+    // Nasconde risultati e errori precedenti
+    document.getElementById('risultati').style.display = 'none';
+    document.getElementById('errore').style.display = 'none';
+    document.getElementById('loading').style.display = 'block';
+
+    // Scrolla verso il basso verso la sezione risultati
+    window.scrollTo({ top: window.innerHeight * 0.6, behavior: 'smooth' });
+
+    try {
+      // Richiesta proprietà a PubChem
+      const url = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/"
+                + encodeURIComponent(nomeInglese)
+                + "/property/MolecularFormula,MolecularWeight,IUPACName,IsomericSMILES/JSON";
+      const risposta = await fetch(url);
+
+      if (!risposta.ok) throw new Error("Non trovata");
+
+      const dati = await risposta.json();
+      const props = dati.PropertyTable.Properties[0];
+      const smiles = props.IsomericSMILES || "";
+
+      // Inserisce i dati
+      document.getElementById('res-nome').textContent    = input.charAt(0).toUpperCase() + input.slice(1);
+      document.getElementById('res-iupac').textContent   = props.IUPACName;
+      document.getElementById('res-formula').textContent = props.MolecularFormula;
+      document.getElementById('res-peso').textContent    = props.MolecularWeight;
+      document.getElementById('res-gruppo').textContent  = identificaGruppo(smiles);
+      document.getElementById('res-immagine').src        = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/" + encodeURIComponent(nomeInglese) + "/PNG";
+
+      // Richiesta descrizione
+      try {
+        const urlDesc = "https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/" + encodeURIComponent(nomeInglese) + "/description/JSON";
+        const rispostaDesc = await fetch(urlDesc);
+        if (rispostaDesc.ok) {
+          const datiDesc = await rispostaDesc.json();
+          const info = datiDesc.InformationList?.Information || [];
+          const testo = info.find(d => d.Description)?.Description || "Nessuna descrizione disponibile.";
+          document.getElementById('res-descrizione').textContent = testo;
+        }
+      } catch {
+        document.getElementById('res-descrizione').textContent = "Nessuna descrizione disponibile.";
+      }
+
+      // Mostra risultati con animazione
+      document.getElementById('loading').style.display = 'none';
+      const res = document.getElementById('risultati');
+      res.style.display = 'block';
+      res.classList.add('fade-in');
+
+      // Scrolla ai risultati
+      setTimeout(() => res.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+
+    } catch {
+      document.getElementById('loading').style.display = 'none';
+      document.getElementById('errore').style.display = 'block';
+    }
+  }
+
+  // Cerca premendo Invio
+  document.getElementById('input-molecola').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter') cercaMolecola();
+  });
+</script>
+
+</body>
+</html>
